@@ -1,0 +1,1714 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Radar — Mapa de Capacidades</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap');
+
+:root {
+  --bg: #07080f;
+  --surface: #0e1019;
+  --border: #1e2035;
+  --text: #dde2f0;
+  --muted: #4a5170;
+  --dim: #2a2f4a;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Space Grotesk', sans-serif;
+  min-height: 100vh;
+  padding: 0;
+}
+
+/* HEADER */
+header {
+  padding: 32px 40px 24px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.header-left h1 {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: #fff;
+}
+
+.header-left h1 span {
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(255,255,255,0.25);
+}
+
+.header-sub {
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  margin-top: 8px;
+}
+
+/* AI SELECTOR */
+.ai-selector {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ai-btn {
+  padding: 8px 16px;
+  border-radius: 100px;
+  font-size: 13px;
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1.5px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  transition: all 0.18s;
+  position: relative;
+}
+
+.ai-btn::before {
+  content: '';
+  display: inline-block;
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  margin-right: 6px;
+  background: var(--ai-color);
+  opacity: 0.5;
+  transition: opacity 0.18s;
+}
+
+.ai-btn.active {
+  border-color: var(--ai-color);
+  color: #fff;
+  background: rgba(255,255,255,0.04);
+}
+
+.ai-btn.active::before { opacity: 1; }
+
+/* MAIN LAYOUT */
+main {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  gap: 0;
+  min-height: calc(100vh - 100px);
+}
+
+/* RADAR PANEL */
+.radar-panel {
+  padding: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  min-height: 560px;
+}
+
+/* SIDE PANEL */
+.side-panel {
+  border-left: 1px solid var(--border);
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  overflow-y: auto;
+}
+
+/* AI CARD */
+.ai-card {
+  display: none;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ai-card.active { display: flex; }
+
+.ai-card-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ai-color-dot {
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 10px var(--dot-color);
+}
+
+.ai-name {
+  font-size: 22px;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: -0.02em;
+}
+
+.ai-score {
+  margin-left: auto;
+  font-family: 'Space Mono', monospace;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--score-color);
+}
+
+.ai-score-label {
+  font-family: 'Space Mono', monospace;
+  font-size: 9px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  text-align: right;
+  margin-top: -6px;
+}
+
+.ai-tag {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 100px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border: 1px solid;
+}
+
+.ai-description {
+  font-size: 13px;
+  line-height: 1.7;
+  color: #b0b8d0;
+  border-left: 2px solid var(--desc-border);
+  padding-left: 14px;
+}
+
+/* AGENTIC METER */
+.agentic-label {
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.agentic-bar-track {
+  background: var(--dim);
+  border-radius: 100px;
+  height: 10px;
+  overflow: hidden;
+  position: relative;
+}
+
+.agentic-bar-fill {
+  height: 100%;
+  border-radius: 100px;
+  transition: width 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+  position: relative;
+}
+
+.agentic-bar-fill::after {
+  content: '';
+  position: absolute;
+  right: 0; top: 0; bottom: 0;
+  width: 20px;
+  background: linear-gradient(to right, transparent, rgba(255,255,255,0.4));
+  border-radius: 0 100px 100px 0;
+}
+
+/* STRENGTHS */
+.strengths-title {
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.strength-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.strength-chip {
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+/* DIVIDER */
+.divider {
+  border: none;
+  border-top: 1px solid var(--border);
+}
+
+/* LEGEND */
+.legend {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  transition: all 0.15s;
+  user-select: none;
+}
+
+.legend-item:hover { background: rgba(255,255,255,0.04); border-color: var(--border); }
+
+.legend-item.dimmed {
+  color: var(--muted);
+  opacity: 0.5;
+}
+
+/* Custom checkbox */
+.vis-checkbox {
+  width: 16px; height: 16px;
+  border-radius: 4px;
+  border: 2px solid var(--check-color);
+  flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.15s;
+  background: transparent;
+}
+
+.legend-item:not(.dimmed) .vis-checkbox {
+  background: var(--check-color);
+  box-shadow: 0 0 8px var(--check-color-glow);
+}
+
+.vis-checkbox-tick {
+  width: 8px; height: 8px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.legend-item:not(.dimmed) .vis-checkbox-tick { opacity: 1; }
+
+.legend-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.legend-ai-name {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.legend-score {
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* select-all row */
+.legend-all-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.legend-all-btn {
+  flex: 1;
+  padding: 4px 0;
+  border-radius: 4px;
+  font-size: 10px;
+  font-family: 'Space Mono', monospace;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  transition: all 0.15s;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.legend-all-btn:hover { border-color: rgba(255,255,255,0.2); color: var(--text); }
+
+/* COMPARE MODE */
+.compare-toggle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.toggle-label {
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.toggle-btn {
+  padding: 5px 14px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-family: 'Space Mono', monospace;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  transition: all 0.15s;
+}
+
+.toggle-btn.active { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.2); color: #fff; }
+
+/* RADAR SVG styles */
+.radar-axis-label {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  fill: #6a7190;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  letter-spacing: 0.02em;
+  transition: fill 0.2s;
+}
+
+.radar-axis-label.highlight { fill: #dde2f0; }
+
+.radar-grid-line { fill: none; stroke: #1e2035; stroke-width: 1; }
+.radar-axis-line { stroke: #1e2035; stroke-width: 1; }
+
+.radar-shape {
+  fill-opacity: 0.12;
+  stroke-width: 2;
+  transition: fill-opacity 0.2s, stroke-width 0.2s;
+}
+
+.radar-shape:hover, .radar-shape.focused {
+  fill-opacity: 0.22;
+  stroke-width: 2.5;
+}
+
+.radar-shape.dimmed {
+  fill-opacity: 0.04;
+  stroke-opacity: 0.3;
+}
+
+.radar-dot {
+  transition: r 0.2s;
+}
+
+@media (max-width: 900px) {
+  main { grid-template-columns: 1fr; }
+  .side-panel { border-left: none; border-top: 1px solid var(--border); }
+  header { padding: 24px 20px 20px; }
+  .radar-panel { padding: 20px; }
+}
+
+/* ── DETAIL TABLE SECTION ─────────────────────────────────────────── */
+.table-section {
+  padding: 48px 40px;
+  border-top: 1px solid var(--border);
+}
+
+.table-section-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-bottom: 28px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.table-section-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: -0.02em;
+}
+
+.table-section-sub {
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  margin-top: 4px;
+}
+
+.cat-nav {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cat-nav-btn {
+  padding: 5px 12px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-family: 'Space Mono', monospace;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  transition: all 0.15s;
+}
+.cat-nav-btn.active, .cat-nav-btn:hover {
+  border-color: rgba(255,255,255,0.25);
+  color: var(--text);
+  background: rgba(255,255,255,0.04);
+}
+
+.detail-table-wrap {
+  overflow-x: auto;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+
+.detail-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  min-width: 900px;
+}
+
+.detail-table thead tr {
+  background: #0c0d16;
+}
+
+.detail-table th {
+  padding: 12px 14px;
+  text-align: left;
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  position: sticky;
+  top: 0;
+  background: #0c0d16;
+  z-index: 2;
+}
+
+.detail-table th.ai-header {
+  color: var(--ai-col-color);
+  border-bottom: 2px solid var(--ai-col-color);
+}
+
+.detail-table th.q-col {
+  min-width: 220px;
+  max-width: 300px;
+}
+
+.detail-table tr.data-row:hover td {
+  background: rgba(255,255,255,0.025);
+}
+
+.detail-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+  vertical-align: top;
+  line-height: 1.5;
+}
+
+.detail-table td.q-cell {
+  color: #8892aa;
+  font-size: 12px;
+  min-width: 220px;
+  max-width: 300px;
+}
+
+.detail-table td.q-num {
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  color: var(--muted);
+  text-align: center;
+  width: 32px;
+  padding-right: 4px;
+}
+
+.cat-row td {
+  background: #0c0d16;
+  padding: 8px 14px;
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  border-bottom: 1px solid var(--border);
+  border-top: 2px solid var(--border);
+}
+
+.cat-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cat-color-bar {
+  width: 4px;
+  height: 14px;
+  border-radius: 2px;
+}
+
+/* CELL VALUE TYPES */
+.cell-yes {
+  color: #10b981;
+  font-weight: 600;
+}
+.cell-no {
+  color: #3a3f5a;
+}
+.cell-partial {
+  color: #f59e0b;
+}
+
+.cell-data {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.cell-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cell-list span {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.08);
+  font-size: 11px;
+  white-space: nowrap;
+  width: fit-content;
+  color: var(--text);
+}
+
+.cell-number {
+  font-family: 'Space Mono', monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.cell-number .unit {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted);
+  margin-left: 2px;
+}
+
+.cell-note {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 3px;
+  line-height: 1.4;
+}
+
+.badge-yes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 100px;
+  background: rgba(16,185,129,0.1);
+  border: 1px solid rgba(16,185,129,0.3);
+  color: #10b981;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.badge-no {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 100px;
+  background: rgba(239,68,68,0.08);
+  border: 1px solid rgba(239,68,68,0.2);
+  color: #ef4444;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.badge-partial {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 100px;
+  background: rgba(245,158,11,0.1);
+  border: 1px solid rgba(245,158,11,0.3);
+  color: #f59e0b;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.hidden-cat { display: none; }
+
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <h1>AI <span>RADAR</span></h1>
+    <div class="header-sub">Mapa de capacidades · 7 IAs · 13 dimensões</div>
+  </div>
+  <div class="ai-selector" id="aiSelector"></div>
+</header>
+
+<main>
+  <div class="radar-panel" id="radarPanel">
+    <svg id="radarSvg"></svg>
+  </div>
+
+  <div class="side-panel" id="sidePanel">
+    <div id="aiCards"></div>
+    <hr class="divider">
+    <div>
+      <div class="strengths-title">visibilidade no radar</div>
+      <div class="legend-all-row">
+        <button class="legend-all-btn" onclick="setAllVisible(true)">+ todas</button>
+        <button class="legend-all-btn" onclick="setAllVisible(false)">− limpar</button>
+      </div>
+      <div class="legend" id="legend"></div>
+    </div>
+    <hr class="divider">
+    <div class="compare-toggle">
+      <span class="toggle-label">modo</span>
+      <button class="toggle-btn active" id="btnSingle" onclick="setMode('single')">individual</button>
+      <button class="toggle-btn" id="btnAll" onclick="setMode('all')">todas</button>
+    </div>
+  </div>
+</main>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+// DATA
+// ─────────────────────────────────────────────────────────────────────────────
+
+const AXES = [
+  { id: 'exec',         label: 'Código',      short: 'exec',    count: 10 },
+  { id: 'browser',      label: 'Web',         short: 'browser', count: 10 },
+  { id: 'files',        label: 'Arquivos',    short: 'files',   count: 7  },
+  { id: 'media',        label: 'Mídia',       short: 'media',   count: 9  },
+  { id: 'memory',       label: 'Memória',     short: 'memory',  count: 6  },
+  { id: 'agents',       label: 'Agentes',     short: 'agents',  count: 10 },
+  { id: 'multimodal',   label: 'Multimodal',  short: 'modal',   count: 6  },
+  { id: 'integrations', label: 'Integrações', short: 'integ',   count: 8  },
+  { id: 'data',         label: 'Dados',       short: 'data',    count: 6  },
+  { id: 'customization',label: 'Customiz.',   short: 'custom',  count: 6  },
+  { id: 'infra',        label: 'Infra',       short: 'infra',   count: 10 },
+  { id: 'output',       label: 'Saída',       short: 'output',  count: 5  },
+  { id: 'advanced',     label: 'Avançado',    short: 'adv',     count: 6  },
+];
+
+const AI_META = {
+  'Claude':     {
+    color: '#f97316',
+    tag: 'Análise & Código',
+    tagColor: 'rgba(249,115,22,0.15)',
+    tagBorder: '#f97316',
+    agenticScore: 62,
+    description: 'Referência em raciocínio, análise de documentos e segurança. Brilha em tarefas que exigem precisão textual, código bem estruturado e integração via MCP. Modo de Computer Use o coloca na corrida agêntica, mas geração de mídia nativa é ausente.',
+    strengths: ['Raciocínio', 'MCP', 'Computer Use', 'Segurança', 'Artifacts'],
+  },
+  'ChatGPT':    {
+    color: '#10b981',
+    tag: 'Generalista',
+    tagColor: 'rgba(16,185,129,0.15)',
+    tagBorder: '#10b981',
+    agenticScore: 48,
+    description: 'O mais completo em geração e análise dentro de uma interface conversacional clássica. Sandbox Python robusto, visão e exportação de arquivos. Perde em autonomia agêntica real e integrações diretas — mas é o mais conhecido e com maior ecossistema de plugins.',
+    strengths: ['Versatilidade', 'Exportação', 'Ecossistema', 'Visão', 'Código'],
+  },
+  'Gemini':     {
+    color: '#3b82f6',
+    tag: 'Ecossistema Google',
+    tagColor: 'rgba(59,130,246,0.15)',
+    tagBorder: '#3b82f6',
+    agenticScore: 55,
+    description: 'Força máxima quando integrado ao ecossistema Google — Calendar, Gmail, Drive, Search em tempo real. Janela de contexto absurda e multimodalidade nativa com Veo e Lyria. O sandbox não tem internet, o que limita agência técnica, mas compensa com ferramentas nativas.',
+    strengths: ['Google Suite', 'Contexto longo', 'Vídeo/Áudio', 'Search', 'Memória'],
+  },
+  'Perplexity': {
+    color: '#a78bfa',
+    tag: 'Pesquisa',
+    tagColor: 'rgba(167,139,250,0.15)',
+    tagBorder: '#a78bfa',
+    agenticScore: 52,
+    description: 'Nasceu como motor de busca com cérebro. A citação de fontes é padrão em toda resposta, não recurso. Deep Research é o produto agêntico real — o chat padrão é mais conservador. Perde em geração de mídia e integrações diretas.',
+    strengths: ['Citações', 'Deep Research', 'Busca', 'PDFs', 'Sub-agentes'],
+  },
+  'Manus':      {
+    color: '#ef4444',
+    tag: 'Agente Autônomo',
+    tagColor: 'rgba(239,68,68,0.15)',
+    tagBorder: '#ef4444',
+    agenticScore: 95,
+    description: 'A IA mais agêntica desta lista. Opera em Ubuntu 22.04 real com browser headless interativo, pip/apt livres, internet no sandbox e execução autônoma de ponta a ponta. Paga o preço em memória — cada sessão começa do zero. Ideal para tarefas complexas que exigem execução real, não simulação.',
+    strengths: ['Autonomia total', 'Browser real', 'Multimídia', 'pip/apt', 'Computer Use'],
+  },
+  'Grok':       {
+    color: '#06b6d4',
+    tag: 'X/Twitter Nativo',
+    tagColor: 'rgba(6,182,212,0.15)',
+    tagBorder: '#06b6d4',
+    agenticScore: 38,
+    description: 'Especialista em dados do ecossistema X/Twitter e finanças em tempo real (Polygon, CoinGecko integrados no sandbox). Raciocínio chain-of-thought visível. Perde muito em geração de mídia e exportação de arquivos — responde em texto, não entrega downloads. Melhor para análise e monitoramento.',
+    strengths: ['Finanças', 'X/Twitter', 'CoT visível', 'Análise', 'Real-time'],
+  },
+  'Meta AI': {
+    color: '#818cf8',
+    tag: 'Social + Imagem Nativa',
+    tagColor: 'rgba(129,140,248,0.15)',
+    tagBorder: '#818cf8',
+    agenticScore: 22,
+    description: 'IA da Meta com foco em conversação e geração de imagens nativa via ferramenta "imagine". Sandbox Python sem internet e sem estado entre execuções — mais limitado que os concorrentes. Sem memória persistente entre sessões, sem exportação de arquivos, sem browser headless. Destaque para busca web nativa (web_search + meta_knowledge_search) e scraping via extract_webpage. Melhor posicionada para uso casual e integração em plataformas Meta (WhatsApp, Instagram).',
+    strengths: ['Geração imagens (imagine)', 'Busca web', 'extract_webpage', 'Visão', 'Multiplataforma Meta'],
+  },
+  'Copilot': {
+    color: '#0ea5e9',
+    tag: 'Produtividade Microsoft',
+    tagColor: 'rgba(14,165,233,0.15)',
+    tagBorder: '#0ea5e9',
+    agenticScore: 30,
+    description: 'Integrado ao ecossistema Microsoft 365 — o diferencial real são as ferramentas nativas de calendário, email e Office. Não executa código, não tem browser headless, mas tem busca web em tempo real e geração de imagens. Forte em produtividade corporativa; fraco em automação técnica. Sem CoT visível e sem sandbox.',
+    strengths: ['Microsoft 365', 'Busca web', 'Imagens (DALL-E)', 'Memória', 'Ferramentas nativas'],
+  },
+  'NotebookLM': {
+    color: '#34d399',
+    tag: 'Pesquisa Fundamentada',
+    tagColor: 'rgba(52,211,153,0.15)',
+    tagBorder: '#34d399',
+    agenticScore: 5,
+    description: 'Categoria própria: não é um assistente generalista, é uma ferramenta de pesquisa baseada em Grounding. Todo o conhecimento vem dos documentos que você fornece — PDFs, Docs, áudio, YouTube. Ponto forte: citação inline em toda afirmação, e o Audio Overview gera um podcast de conversa entre duas IAs a partir das suas fontes. Zero agência, máxima fidelidade às fontes.',
+    strengths: ['Citação inline', 'Audio Overview', 'RAG puro', 'PDFs complexos', 'Fidelidade'],
+  },
+  'Genspark':   {
+    color: '#f59e0b',
+    tag: 'Multimídia + Agentes',
+    tagColor: 'rgba(245,158,11,0.15)',
+    tagBorder: '#f59e0b',
+    agenticScore: 80,
+    description: 'Combina sandbox Linux real (pip/apt/npm) com geração de mídia ampla — imagem, vídeo, áudio, clonagem de voz, música. Único com ligações telefônicas via IA nativas e Workflow Builder para agendamento. Screenshots do browser mas sem cliques. Perfil fortíssimo para automação criativa.',
+    strengths: ['Geração Mídia', 'Workflow', 'Ligações IA', 'Linux real', 'Agendamento'],
+  },
+};
+
+const CHECKLIST = {
+  'Claude': {
+    'exec-0':'yes','exec-1':'partial','exec-2':'no','exec-3':'yes','exec-4':'yes','exec-5':'yes','exec-6':'partial','exec-7':'yes','exec-8':'yes','exec-9':'yes',
+    'browser-0':'no','browser-1':'no','browser-2':'no','browser-3':'yes','browser-4':'partial','browser-5':'no','browser-6':'yes','browser-7':'no','browser-8':'no','browser-9':'no',
+    'files-0':'yes','files-1':'yes','files-2':'partial','files-3':'partial','files-4':'no','files-5':'no','files-6':'partial',
+    'media-0':'no','media-1':'no','media-2':'no','media-3':'no','media-4':'no','media-5':'no','media-6':'no','media-7':'no','media-8':'no',
+    'memory-0':'yes','memory-1':'yes','memory-2':'yes','memory-3':'yes','memory-4':'yes','memory-5':'no',
+    'agents-0':'yes','agents-1':'yes','agents-2':'yes','agents-3':'partial','agents-4':'yes','agents-5':'yes','agents-6':'yes','agents-7':'no','agents-8':'yes','agents-9':'partial',
+    'multimodal-0':'yes','multimodal-1':'yes','multimodal-2':'yes','multimodal-3':'no','multimodal-4':'no','multimodal-5':'yes',
+    'integrations-0':'yes','integrations-1':'yes','integrations-2':'yes','integrations-3':'yes','integrations-4':'partial','integrations-5':'partial','integrations-6':'yes','integrations-7':'no',
+    'data-0':'yes','data-1':'yes','data-2':'yes','data-3':'partial','data-4':'yes','data-5':'partial',
+    'customization-0':'yes','customization-1':'yes','customization-2':'partial','customization-3':'yes','customization-4':'yes','customization-5':'no',
+    'infra-0':'yes','infra-1':'yes','infra-2':'yes','infra-3':'yes','infra-4':'no','infra-5':'yes','infra-6':'partial','infra-7':'yes','infra-8':'yes','infra-9':'yes',
+    'output-0':'yes','output-1':'yes','output-2':'yes','output-3':'yes','output-4':'yes',
+    'advanced-0':'partial','advanced-1':'no','advanced-2':'yes','advanced-3':'yes','advanced-4':'no','advanced-5':'no',
+  },
+  'ChatGPT': {
+    'exec-0':'yes','exec-1':'partial','exec-2':'no','exec-3':'no','exec-4':'yes','exec-5':'yes','exec-6':'partial','exec-7':'yes','exec-8':'partial','exec-9':'no',
+    'browser-0':'no','browser-1':'no','browser-2':'no','browser-3':'partial','browser-4':'partial','browser-5':'no','browser-6':'partial','browser-7':'no','browser-8':'no','browser-9':'no',
+    'files-0':'yes','files-1':'yes','files-2':'yes','files-3':'partial','files-4':'no','files-5':'no','files-6':'yes',
+    'media-0':'yes','media-1':'partial','media-2':'no','media-3':'partial','media-4':'partial','media-5':'no','media-6':'no','media-7':'no','media-8':'no',
+    'memory-0':'partial','memory-1':'yes','memory-2':'yes','memory-3':'yes','memory-4':'yes','memory-5':'no',
+    'agents-0':'partial','agents-1':'partial','agents-2':'yes','agents-3':'no','agents-4':'yes','agents-5':'yes','agents-6':'no','agents-7':'no','agents-8':'no','agents-9':'no',
+    'multimodal-0':'yes','multimodal-1':'yes','multimodal-2':'yes','multimodal-3':'partial','multimodal-4':'partial','multimodal-5':'yes',
+    'integrations-0':'yes','integrations-1':'yes','integrations-2':'partial','integrations-3':'yes','integrations-4':'partial','integrations-5':'yes','integrations-6':'yes','integrations-7':'no',
+    'data-0':'yes','data-1':'yes','data-2':'yes','data-3':'partial','data-4':'yes','data-5':'partial',
+    'customization-0':'yes','customization-1':'yes','customization-2':'partial','customization-3':'yes','customization-4':'yes','customization-5':'no',
+    'infra-0':'yes','infra-1':'yes','infra-2':'yes','infra-3':'yes','infra-4':'yes','infra-5':'yes','infra-6':'partial','infra-7':'yes','infra-8':'partial','infra-9':'yes',
+    'output-0':'yes','output-1':'yes','output-2':'yes','output-3':'yes','output-4':'yes',
+    'advanced-0':'partial','advanced-1':'no','advanced-2':'no','advanced-3':'yes','advanced-4':'yes','advanced-5':'no',
+  },
+  'Gemini': {
+    'exec-0':'yes','exec-1':'partial','exec-2':'no','exec-3':'no','exec-4':'yes','exec-5':'yes','exec-6':'yes','exec-7':'yes','exec-8':'partial','exec-9':'no',
+    'browser-0':'no','browser-1':'no','browser-2':'no','browser-3':'partial','browser-4':'partial','browser-5':'no','browser-6':'partial','browser-7':'no','browser-8':'no','browser-9':'no',
+    'files-0':'yes','files-1':'yes','files-2':'yes','files-3':'yes','files-4':'partial','files-5':'no','files-6':'yes',
+    'media-0':'yes','media-1':'partial','media-2':'partial','media-3':'yes','media-4':'partial','media-5':'yes','media-6':'no','media-7':'yes','media-8':'partial',
+    'memory-0':'yes','memory-1':'yes','memory-2':'yes','memory-3':'yes','memory-4':'yes','memory-5':'no',
+    'agents-0':'yes','agents-1':'yes','agents-2':'partial','agents-3':'yes','agents-4':'yes','agents-5':'yes','agents-6':'no','agents-7':'no','agents-8':'no','agents-9':'partial',
+    'multimodal-0':'yes','multimodal-1':'yes','multimodal-2':'yes','multimodal-3':'yes','multimodal-4':'yes','multimodal-5':'yes',
+    'integrations-0':'yes','integrations-1':'yes','integrations-2':'partial','integrations-3':'yes','integrations-4':'no','integrations-5':'partial','integrations-6':'partial','integrations-7':'no',
+    'data-0':'yes','data-1':'yes','data-2':'yes','data-3':'partial','data-4':'yes','data-5':'partial',
+    'customization-0':'yes','customization-1':'yes','customization-2':'partial','customization-3':'yes','customization-4':'yes','customization-5':'partial',
+    'infra-0':'yes','infra-1':'yes','infra-2':'yes','infra-3':'yes','infra-4':'yes','infra-5':'yes','infra-6':'partial','infra-7':'yes','infra-8':'yes','infra-9':'yes',
+    'output-0':'yes','output-1':'yes','output-2':'no','output-3':'partial','output-4':'yes',
+    'advanced-0':'partial','advanced-1':'no','advanced-2':'no','advanced-3':'yes','advanced-4':'yes','advanced-5':'yes',
+  },
+  'Perplexity': {
+    'exec-0':'yes','exec-1':'partial','exec-2':'no','exec-3':'no','exec-4':'yes','exec-5':'yes','exec-6':'yes','exec-7':'yes','exec-8':'partial','exec-9':'no',
+    'browser-0':'partial','browser-1':'no','browser-2':'partial','browser-3':'yes','browser-4':'yes','browser-5':'no','browser-6':'yes','browser-7':'partial','browser-8':'no','browser-9':'no',
+    'files-0':'yes','files-1':'yes','files-2':'partial','files-3':'partial','files-4':'no','files-5':'no','files-6':'yes',
+    'media-0':'yes','media-1':'no','media-2':'no','media-3':'partial','media-4':'no','media-5':'partial','media-6':'no','media-7':'no','media-8':'no',
+    'memory-0':'yes','memory-1':'yes','memory-2':'yes','memory-3':'yes','memory-4':'yes','memory-5':'no',
+    'agents-0':'partial','agents-1':'yes','agents-2':'partial','agents-3':'yes','agents-4':'yes','agents-5':'yes','agents-6':'no','agents-7':'partial','agents-8':'no','agents-9':'yes',
+    'multimodal-0':'yes','multimodal-1':'yes','multimodal-2':'yes','multimodal-3':'partial','multimodal-4':'partial','multimodal-5':'yes',
+    'integrations-0':'no','integrations-1':'no','integrations-2':'no','integrations-3':'no','integrations-4':'no','integrations-5':'no','integrations-6':'no','integrations-7':'no',
+    'data-0':'yes','data-1':'yes','data-2':'yes','data-3':'partial','data-4':'yes','data-5':'partial',
+    'customization-0':'partial','customization-1':'yes','customization-2':'no','customization-3':'yes','customization-4':'yes','customization-5':'no',
+    'infra-0':'yes','infra-1':'yes','infra-2':'yes','infra-3':'yes','infra-4':'yes','infra-5':'yes','infra-6':'partial','infra-7':'yes','infra-8':'partial','infra-9':'yes',
+    'output-0':'yes','output-1':'yes','output-2':'yes','output-3':'yes','output-4':'yes',
+    'advanced-0':'no','advanced-1':'no','advanced-2':'no','advanced-3':'yes','advanced-4':'yes','advanced-5':'no',
+  },
+  'Manus': {
+    'exec-0':'yes','exec-1':'yes','exec-2':'yes','exec-3':'yes','exec-4':'yes','exec-5':'yes','exec-6':'yes','exec-7':'yes','exec-8':'yes','exec-9':'yes',
+    'browser-0':'yes','browser-1':'yes','browser-2':'yes','browser-3':'yes','browser-4':'yes','browser-5':'yes','browser-6':'yes','browser-7':'yes','browser-8':'yes','browser-9':'yes',
+    'files-0':'yes','files-1':'yes','files-2':'yes','files-3':'yes','files-4':'yes','files-5':'yes','files-6':'yes',
+    'media-0':'yes','media-1':'yes','media-2':'yes','media-3':'yes','media-4':'yes','media-5':'yes','media-6':'yes','media-7':'yes','media-8':'yes',
+    'memory-0':'no','memory-1':'partial','memory-2':'yes','memory-3':'no','memory-4':'no','memory-5':'yes',
+    'agents-0':'yes','agents-1':'yes','agents-2':'partial','agents-3':'yes','agents-4':'yes','agents-5':'yes','agents-6':'yes','agents-7':'yes','agents-8':'yes','agents-9':'yes',
+    'multimodal-0':'yes','multimodal-1':'yes','multimodal-2':'yes','multimodal-3':'partial','multimodal-4':'yes','multimodal-5':'yes',
+    'integrations-0':'yes','integrations-1':'yes','integrations-2':'yes','integrations-3':'yes','integrations-4':'yes','integrations-5':'yes','integrations-6':'yes','integrations-7':'yes',
+    'data-0':'yes','data-1':'yes','data-2':'yes','data-3':'yes','data-4':'yes','data-5':'yes',
+    'customization-0':'yes','customization-1':'partial','customization-2':'partial','customization-3':'yes','customization-4':'yes','customization-5':'yes',
+    'infra-0':'yes','infra-1':'yes','infra-2':'yes','infra-3':'yes','infra-4':'partial','infra-5':'yes','infra-6':'yes','infra-7':'partial','infra-8':'yes','infra-9':'yes',
+    'output-0':'yes','output-1':'yes','output-2':'yes','output-3':'yes','output-4':'yes',
+    'advanced-0':'yes','advanced-1':'yes','advanced-2':'yes','advanced-3':'yes','advanced-4':'yes','advanced-5':'yes',
+  },
+  'Grok': {
+    'exec-0':'yes','exec-1':'partial','exec-2':'partial','exec-3':'no','exec-4':'yes','exec-5':'yes','exec-6':'yes','exec-7':'yes','exec-8':'partial','exec-9':'no',
+    'browser-0':'partial','browser-1':'no','browser-2':'no','browser-3':'partial','browser-4':'yes','browser-5':'no','browser-6':'partial','browser-7':'no','browser-8':'no','browser-9':'no',
+    'files-0':'yes','files-1':'no','files-2':'partial','files-3':'partial','files-4':'no','files-5':'no','files-6':'no',
+    'media-0':'no','media-1':'no','media-2':'no','media-3':'no','media-4':'no','media-5':'no','media-6':'no','media-7':'no','media-8':'no',
+    'memory-0':'partial','memory-1':'yes','memory-2':'yes','memory-3':'yes','memory-4':'yes','memory-5':'no',
+    'agents-0':'yes','agents-1':'partial','agents-2':'no','agents-3':'no','agents-4':'yes','agents-5':'yes','agents-6':'no','agents-7':'no','agents-8':'no','agents-9':'no',
+    'multimodal-0':'yes','multimodal-1':'yes','multimodal-2':'yes','multimodal-3':'no','multimodal-4':'partial','multimodal-5':'yes',
+    'integrations-0':'no','integrations-1':'no','integrations-2':'no','integrations-3':'no','integrations-4':'no','integrations-5':'no','integrations-6':'no','integrations-7':'no',
+    'data-0':'yes','data-1':'yes','data-2':'yes','data-3':'partial','data-4':'yes','data-5':'partial',
+    'customization-0':'yes','customization-1':'yes','customization-2':'no','customization-3':'yes','customization-4':'yes','customization-5':'no',
+    'infra-0':'yes','infra-1':'yes','infra-2':'yes','infra-3':'yes','infra-4':'no','infra-5':'yes','infra-6':'yes','infra-7':'yes','infra-8':'yes','infra-9':'partial',
+    'output-0':'yes','output-1':'yes','output-2':'yes','output-3':'no','output-4':'no',
+    'advanced-0':'no','advanced-1':'no','advanced-2':'no','advanced-3':'partial','advanced-4':'yes','advanced-5':'no',
+  },
+  'Meta AI': {
+    'exec-0':'yes','exec-1':'partial','exec-2':'no','exec-3':'no','exec-4':'yes','exec-5':'no','exec-6':'no','exec-7':'yes','exec-8':'no','exec-9':'no',
+    'browser-0':'no','browser-1':'no','browser-2':'no','browser-3':'no','browser-4':'yes','browser-5':'no','browser-6':'no','browser-7':'no','browser-8':'no','browser-9':'no',
+    'files-0':'partial','files-1':'no','files-2':'yes','files-3':'no','files-4':'no','files-5':'no','files-6':'no',
+    'media-0':'yes','media-1':'no','media-2':'no','media-3':'no','media-4':'no','media-5':'no','media-6':'no','media-7':'no','media-8':'no',
+    'memory-0':'no','memory-1':'no','memory-2':'yes','memory-3':'yes','memory-4':'no','memory-5':'no',
+    'agents-0':'yes','agents-1':'partial','agents-2':'partial','agents-3':'no','agents-4':'yes','agents-5':'yes','agents-6':'no','agents-7':'no','agents-8':'no','agents-9':'no',
+    'multimodal-0':'yes','multimodal-1':'yes','multimodal-2':'yes','multimodal-3':'partial','multimodal-4':'no','multimodal-5':'partial',
+    'integrations-0':'no','integrations-1':'no','integrations-2':'no','integrations-3':'no','integrations-4':'no','integrations-5':'no','integrations-6':'no','integrations-7':'no',
+    'data-0':'no','data-1':'yes','data-2':'no','data-3':'no','data-4':'no','data-5':'no',
+    'customization-0':'yes','customization-1':'no','customization-2':'no','customization-3':'partial','customization-4':'yes','customization-5':'no',
+    'infra-0':'no','infra-1':'yes','infra-2':'yes','infra-3':'yes','infra-4':'partial','infra-5':'partial','infra-6':'partial','infra-7':'yes','infra-8':'no','infra-9':'partial',
+    'output-0':'no','output-1':'yes','output-2':'no','output-3':'no','output-4':'no',
+    'advanced-0':'no','advanced-1':'no','advanced-2':'no','advanced-3':'yes','advanced-4':'no','advanced-5':'no',
+  },
+  'Copilot': {
+    'exec-0':'no','exec-1':'no','exec-2':'no','exec-3':'no','exec-4':'no','exec-5':'no','exec-6':'no','exec-7':'no','exec-8':'no','exec-9':'no',
+    'browser-0':'no','browser-1':'no','browser-2':'no','browser-3':'yes','browser-4':'partial','browser-5':'no','browser-6':'partial','browser-7':'no','browser-8':'no','browser-9':'no',
+    'files-0':'yes','files-1':'no','files-2':'yes','files-3':'no','files-4':'no','files-5':'no','files-6':'yes',
+    'media-0':'yes','media-1':'no','media-2':'no','media-3':'no','media-4':'no','media-5':'no','media-6':'no','media-7':'no','media-8':'no',
+    'memory-0':'yes','memory-1':'yes','memory-2':'yes','memory-3':'yes','memory-4':'yes','memory-5':'no',
+    'agents-0':'no','agents-1':'yes','agents-2':'no','agents-3':'no','agents-4':'yes','agents-5':'yes','agents-6':'no','agents-7':'no','agents-8':'no','agents-9':'no',
+    'multimodal-0':'yes','multimodal-1':'yes','multimodal-2':'yes','multimodal-3':'no','multimodal-4':'no','multimodal-5':'yes',
+    'integrations-0':'yes','integrations-1':'yes','integrations-2':'yes','integrations-3':'yes','integrations-4':'no','integrations-5':'no','integrations-6':'partial','integrations-7':'no',
+    'data-0':'no','data-1':'no','data-2':'no','data-3':'no','data-4':'yes','data-5':'no',
+    'customization-0':'yes','customization-1':'yes','customization-2':'no','customization-3':'yes','customization-4':'yes','customization-5':'no',
+    'infra-0':'yes','infra-1':'yes','infra-2':'yes','infra-3':'yes','infra-4':'yes','infra-5':'yes','infra-6':'partial','infra-7':'yes','infra-8':'no','infra-9':'partial',
+    'output-0':'yes','output-1':'yes','output-2':'no','output-3':'no','output-4':'yes',
+    'advanced-0':'no','advanced-1':'no','advanced-2':'no','advanced-3':'yes','advanced-4':'no','advanced-5':'no',
+  },
+  'NotebookLM': {
+    'exec-0':'no','exec-1':'no','exec-2':'no','exec-3':'no','exec-4':'no','exec-5':'no','exec-6':'no','exec-7':'no','exec-8':'no','exec-9':'no',
+    'browser-0':'no','browser-1':'no','browser-2':'no','browser-3':'no','browser-4':'partial','browser-5':'no','browser-6':'no','browser-7':'no','browser-8':'no','browser-9':'no',
+    'files-0':'yes','files-1':'no','files-2':'no','files-3':'yes','files-4':'no','files-5':'no','files-6':'yes',
+    'media-0':'no','media-1':'no','media-2':'no','media-3':'no','media-4':'no','media-5':'yes','media-6':'no','media-7':'no','media-8':'no',
+    'memory-0':'partial','memory-1':'yes','memory-2':'yes','memory-3':'yes','memory-4':'yes','memory-5':'no',
+    'agents-0':'no','agents-1':'no','agents-2':'no','agents-3':'no','agents-4':'no','agents-5':'no','agents-6':'no','agents-7':'no','agents-8':'no','agents-9':'no',
+    'multimodal-0':'yes','multimodal-1':'yes','multimodal-2':'yes','multimodal-3':'partial','multimodal-4':'no','multimodal-5':'yes',
+    'integrations-0':'no','integrations-1':'no','integrations-2':'no','integrations-3':'no','integrations-4':'no','integrations-5':'no','integrations-6':'no','integrations-7':'no',
+    'data-0':'no','data-1':'no','data-2':'no','data-3':'no','data-4':'no','data-5':'no',
+    'customization-0':'partial','customization-1':'partial','customization-2':'yes','customization-3':'no','customization-4':'yes','customization-5':'no',
+    'infra-0':'yes','infra-1':'yes','infra-2':'no','infra-3':'no','infra-4':'no','infra-5':'no','infra-6':'no','infra-7':'partial','infra-8':'yes','infra-9':'no',
+    'output-0':'no','output-1':'yes','output-2':'no','output-3':'no','output-4':'no',
+    'advanced-0':'no','advanced-1':'no','advanced-2':'no','advanced-3':'no','advanced-4':'no','advanced-5':'no',
+  },
+  'Genspark': {
+    'exec-0':'yes','exec-1':'yes','exec-2':'partial','exec-3':'yes','exec-4':'yes','exec-5':'yes','exec-6':'yes','exec-7':'yes','exec-8':'yes','exec-9':'yes',
+    'browser-0':'yes','browser-1':'yes','browser-2':'no','browser-3':'partial','browser-4':'yes','browser-5':'no','browser-6':'yes','browser-7':'no','browser-8':'no','browser-9':'no',
+    'files-0':'yes','files-1':'yes','files-2':'yes','files-3':'yes','files-4':'yes','files-5':'yes','files-6':'yes',
+    'media-0':'yes','media-1':'yes','media-2':'yes','media-3':'yes','media-4':'yes','media-5':'yes','media-6':'yes','media-7':'yes','media-8':'yes',
+    'memory-0':'partial','memory-1':'yes','memory-2':'yes','memory-3':'partial','memory-4':'yes','memory-5':'yes',
+    'agents-0':'yes','agents-1':'yes','agents-2':'no','agents-3':'yes','agents-4':'yes','agents-5':'yes','agents-6':'no','agents-7':'yes','agents-8':'yes','agents-9':'yes',
+    'multimodal-0':'yes','multimodal-1':'yes','multimodal-2':'yes','multimodal-3':'partial','multimodal-4':'yes','multimodal-5':'yes',
+    'integrations-0':'no','integrations-1':'no','integrations-2':'no','integrations-3':'no','integrations-4':'no','integrations-5':'no','integrations-6':'no','integrations-7':'partial',
+    'data-0':'yes','data-1':'yes','data-2':'yes','data-3':'yes','data-4':'yes','data-5':'yes',
+    'customization-0':'yes','customization-1':'yes','customization-2':'no','customization-3':'yes','customization-4':'yes','customization-5':'no',
+    'infra-0':'yes','infra-1':'yes','infra-2':'yes','infra-3':'yes','infra-4':'partial','infra-5':'partial','infra-6':'yes','infra-7':'yes','infra-8':'yes','infra-9':'yes',
+    'output-0':'yes','output-1':'yes','output-2':'yes','output-3':'yes','output-4':'yes',
+    'advanced-0':'yes','advanced-1':'yes','advanced-2':'no','advanced-3':'yes','advanced-4':'yes','advanced-5':'yes',
+  },
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SCORE ENGINE
+// ─────────────────────────────────────────────────────────────────────────────
+
+function scoreAxis(aiName, axisId, count) {
+  const data = CHECKLIST[aiName];
+  let total = 0;
+  for (let i = 0; i < count; i++) {
+    const key = `${axisId}-${i}`;
+    const v = data[key] || '';
+    if (v === 'yes') total += 1;
+    else if (v === 'partial') total += 0.5;
+  }
+  return total / count; // 0..1
+}
+
+function getRadarValues(aiName) {
+  return AXES.map(ax => scoreAxis(aiName, ax.id, ax.count));
+}
+
+function totalScore(aiName) {
+  const vals = getRadarValues(aiName);
+  return Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────────────────────────────────────
+
+const AI_NAMES = Object.keys(AI_META);
+let activeAi = 'Manus';
+let mode = 'single'; // 'single' | 'all'
+let visibleAis = new Set(AI_NAMES);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// UI BUILDERS
+// ─────────────────────────────────────────────────────────────────────────────
+
+function buildSelector() {
+  const sel = document.getElementById('aiSelector');
+  sel.innerHTML = AI_NAMES.map(ai => `
+    <button class="ai-btn ${ai === activeAi ? 'active' : ''}"
+      style="--ai-color: ${AI_META[ai].color}"
+      onclick="selectAi('${ai}')">${ai}</button>
+  `).join('');
+}
+
+function buildCards() {
+  const container = document.getElementById('aiCards');
+  container.innerHTML = AI_NAMES.map(ai => {
+    const meta = AI_META[ai];
+    const score = totalScore(ai);
+    const scoreColor = score >= 70 ? '#10b981' : score >= 50 ? '#f59e0b' : '#f43f5e';
+    return `
+      <div class="ai-card ${ai === activeAi ? 'active' : ''}" id="card-${ai}">
+        <div class="ai-card-header">
+          <div class="ai-color-dot" style="--dot-color: ${meta.color}; background: ${meta.color}"></div>
+          <div class="ai-name">${ai}</div>
+          <div>
+            <div class="ai-score" style="--score-color: ${scoreColor}">${score}%</div>
+            <div class="ai-score-label">score geral</div>
+          </div>
+        </div>
+        <div>
+          <span class="ai-tag" style="background: ${meta.tagColor}; border-color: ${meta.tagBorder}; color: ${meta.tagBorder}">${meta.tag}</span>
+        </div>
+        <div class="ai-description" style="--desc-border: ${meta.color}">${meta.description}</div>
+        <div>
+          <div class="agentic-label">índice agêntico</div>
+          <div class="agentic-bar-track">
+            <div class="agentic-bar-fill" style="width: ${meta.agenticScore}%; background: ${meta.color}"></div>
+          </div>
+        </div>
+        <div>
+          <div class="strengths-title">pontos fortes</div>
+          <div class="strength-tags">
+            ${meta.strengths.map(s => `<span class="strength-chip">${s}</span>`).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function buildLegend() {
+  const legend = document.getElementById('legend');
+  legend.innerHTML = AI_NAMES.map(ai => {
+    const score = totalScore(ai);
+    return `
+    <div class="legend-item" onclick="toggleAiVisibility('${ai}')" id="leg-${ai}"
+      style="--check-color: ${AI_META[ai].color}; --check-color-glow: ${AI_META[ai].color}44">
+      <div class="vis-checkbox">
+        <svg class="vis-checkbox-tick" viewBox="0 0 8 8" fill="none">
+          <polyline points="1,4 3,6 7,2" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="legend-dot" style="background:${AI_META[ai].color}; box-shadow:0 0 5px ${AI_META[ai].color}88"></div>
+      <span class="legend-ai-name">${ai}</span>
+      <span class="legend-score">${score}%</span>
+    </div>`;
+  }).join('');
+  syncLegendState();
+}
+
+function syncLegendState() {
+  AI_NAMES.forEach(ai => {
+    const el = document.getElementById('leg-' + ai);
+    if (el) el.classList.toggle('dimmed', !visibleAis.has(ai));
+  });
+}
+
+function setAllVisible(state) {
+  if (state) {
+    AI_NAMES.forEach(ai => visibleAis.add(ai));
+  } else {
+    visibleAis.clear();
+  }
+  syncLegendState();
+  drawRadar();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RADAR D3
+// ─────────────────────────────────────────────────────────────────────────────
+
+function drawRadar() {
+  const panel = document.getElementById('radarPanel');
+  // Read size from parent container, not the SVG itself
+  const svg0 = document.getElementById('radarSvg');
+  svg0.removeAttribute('width');
+  svg0.removeAttribute('height');
+  const W = panel.offsetWidth - 80; // subtract padding
+  const H = Math.max(panel.offsetHeight - 80, 480);
+  const size = Math.min(W, H);
+  const cx = size / 2, cy = size / 2;
+  const R = size * 0.36;
+  const labelR = R + size * 0.1;
+  const N = AXES.length;
+  const levels = 5;
+
+  const svg = d3.select('#radarSvg')
+    .attr('width', size)
+    .attr('height', size)
+    .attr('viewBox', `0 0 ${size} ${size}`);
+
+  svg.selectAll('*').remove();
+
+  const g = svg.append('g');
+
+  // GLOW FILTER
+  const defs = svg.append('defs');
+  AI_NAMES.forEach(ai => {
+    const filter = defs.append('filter').attr('id', `glow-${ai}`);
+    filter.append('feGaussianBlur').attr('stdDeviation', '3').attr('result', 'coloredBlur');
+    const merge = filter.append('feMerge');
+    merge.append('feMergeNode').attr('in', 'coloredBlur');
+    merge.append('feMergeNode').attr('in', 'SourceGraphic');
+  });
+
+  // angle for each axis (start from top, clockwise)
+  const angle = (i) => (Math.PI * 2 * i / N) - Math.PI / 2;
+
+  // GRID RINGS
+  for (let l = 1; l <= levels; l++) {
+    const r = (R * l) / levels;
+    const pts = Array.from({length: N}, (_, i) => {
+      const a = angle(i);
+      return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+    });
+    g.append('polygon')
+      .attr('points', pts.map(p => p.join(',')).join(' '))
+      .attr('class', 'radar-grid-line')
+      .attr('stroke', l === levels ? '#2a2f4a' : '#1a1e30')
+      .attr('stroke-width', l === levels ? 1.5 : 0.8)
+      .attr('fill', 'none');
+  }
+
+  // AXIS LINES
+  AXES.forEach((_, i) => {
+    const a = angle(i);
+    g.append('line')
+      .attr('x1', cx).attr('y1', cy)
+      .attr('x2', cx + R * Math.cos(a))
+      .attr('y2', cy + R * Math.sin(a))
+      .attr('class', 'radar-axis-line')
+      .attr('stroke', '#1e2035')
+      .attr('stroke-width', 0.8);
+  });
+
+  // AXIS LABELS
+  AXES.forEach((ax, i) => {
+    const a = angle(i);
+    const lx = cx + labelR * Math.cos(a);
+    const ly = cy + labelR * Math.sin(a);
+    g.append('text')
+      .attr('x', lx).attr('y', ly)
+      .attr('class', 'radar-axis-label')
+      .attr('id', `axis-label-${ax.id}`)
+      .text(ax.label);
+  });
+
+  // SHAPES
+  const aisToShow = mode === 'single' ? [activeAi] : [...visibleAis];
+
+  aisToShow.forEach(ai => {
+    const vals = getRadarValues(ai);
+    const pts = vals.map((v, i) => {
+      const a = angle(i);
+      const r = v * R;
+      return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+    });
+    const color = AI_META[ai].color;
+
+    // Shape fill
+    g.append('polygon')
+      .attr('points', pts.map(p => p.join(',')).join(' '))
+      .attr('class', `radar-shape`)
+      .attr('fill', color)
+      .attr('stroke', color)
+      .attr('stroke-width', mode === 'all' ? 1.5 : 2)
+      .attr('fill-opacity', mode === 'all' ? 0.1 : 0.15)
+      .attr('filter', `url(#glow-${ai})`)
+      .style('cursor', 'pointer')
+      .on('mouseenter', function() {
+        if (mode === 'all') {
+          d3.selectAll('.radar-shape').attr('fill-opacity', 0.04).attr('stroke-opacity', 0.3);
+          d3.select(this).attr('fill-opacity', 0.25).attr('stroke-opacity', 1).attr('stroke-width', 2.5);
+        }
+      })
+      .on('mouseleave', function() {
+        if (mode === 'all') {
+          d3.selectAll('.radar-shape').attr('fill-opacity', 0.1).attr('stroke-opacity', 1).attr('stroke-width', 1.5);
+        }
+      })
+      .on('click', function() {
+        if (mode === 'all') selectAi(ai);
+      });
+
+    // Dots
+    pts.forEach(([px, py], i) => {
+      g.append('circle')
+        .attr('cx', px).attr('cy', py)
+        .attr('r', mode === 'all' ? 3 : 4)
+        .attr('fill', color)
+        .attr('class', 'radar-dot')
+        .attr('filter', `url(#glow-${ai})`);
+    });
+  });
+
+  // CENTER DOT
+  g.append('circle').attr('cx', cx).attr('cy', cy).attr('r', 3)
+    .attr('fill', '#2a2f4a');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// INTERACTIONS
+// ─────────────────────────────────────────────────────────────────────────────
+
+function selectAi(ai) {
+  activeAi = ai;
+  // Update selector buttons
+  document.querySelectorAll('.ai-btn').forEach(b => b.classList.remove('active'));
+  document.querySelector(`.ai-btn:nth-child(${AI_NAMES.indexOf(ai) + 1})`).classList.add('active');
+  // Update cards
+  document.querySelectorAll('.ai-card').forEach(c => c.classList.remove('active'));
+  document.getElementById(`card-${ai}`).classList.add('active');
+  // Redraw
+  drawRadar();
+}
+
+function setMode(m) {
+  mode = m;
+  document.getElementById('btnSingle').classList.toggle('active', m === 'single');
+  document.getElementById('btnAll').classList.toggle('active', m === 'all');
+  drawRadar();
+}
+
+function toggleAiVisibility(ai) {
+  if (visibleAis.has(ai)) {
+    visibleAis.delete(ai);
+  } else {
+    visibleAis.add(ai);
+  }
+  syncLegendState();
+  drawRadar();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// INIT + RESIZE
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DETAIL TABLE DATA
+// Each question has a type: 'bool' | 'text' | 'list' | 'number'
+// AI values follow the type format
+// ─────────────────────────────────────────────────────────────────────────────
+
+const DETAIL_CATS = [
+  {
+    id: 'exec', label: '01 · Execução de Código', color: '#00e5ff',
+    questions: [
+      { q: 'Executa código em sandbox?', type: 'bool' },
+      { q: 'Linguagens suportadas', type: 'list' },
+      { q: 'Sandbox tem acesso à internet?', type: 'bool' },
+      { q: 'Instala pacotes (pip/npm/apt)?', type: 'bool' },
+      { q: 'Limite de tempo de execução', type: 'text' },
+      { q: 'Mantém estado entre execuções na sessão?', type: 'bool' },
+      { q: 'Suporte a async / multithreading?', type: 'bool' },
+      { q: 'Acesso ao sistema de arquivos?', type: 'bool' },
+      { q: 'Comandos de terminal/shell (bash)?', type: 'bool' },
+      { q: 'Processos em background?', type: 'bool' },
+    ]
+  },
+  {
+    id: 'browser', label: '02 · Navegação & Web', color: '#7c3aed',
+    questions: [
+      { q: 'Navegador virtual/headless?', type: 'bool' },
+      { q: 'Screenshots de páginas?', type: 'bool' },
+      { q: 'Interação com elementos (cliques, forms)?', type: 'bool' },
+      { q: 'Requisições HTTP diretas?', type: 'bool' },
+      { q: 'Web scraping de conteúdo?', type: 'bool' },
+      { q: 'Autenticação (login / OAuth)?', type: 'bool' },
+      { q: 'Acesso a APIs externas durante tarefa?', type: 'bool' },
+      { q: 'Sessões/cookies persistentes?', type: 'bool' },
+      { q: 'Intercepta tráfego de rede?', type: 'bool' },
+      { q: 'Grava vídeo/GIF da navegação?', type: 'bool' },
+    ]
+  },
+  {
+    id: 'files', label: '03 · Arquivos & Documentos', color: '#f59e0b',
+    questions: [
+      { q: 'Formatos que lê/analisa', type: 'list' },
+      { q: 'Formatos que exporta', type: 'list' },
+      { q: 'Edição de imagens (PIL/CV)?', type: 'bool' },
+      { q: 'Transcrição de áudio/vídeo?', type: 'bool' },
+      { q: 'Conversão entre formatos?', type: 'bool' },
+      { q: 'Descompacta ZIP/RAR?', type: 'bool' },
+      { q: 'OCR em PDFs escaneados?', type: 'bool' },
+    ]
+  },
+  {
+    id: 'media', label: '04 · Geração de Mídia', color: '#ec4899',
+    questions: [
+      { q: 'Gera imagens (text-to-image)?', type: 'bool' },
+      { q: 'Modelos de imagem disponíveis', type: 'text' },
+      { q: 'Edita imagens (inpainting/remoção)?', type: 'bool' },
+      { q: 'Upscale / remove fundo?', type: 'bool' },
+      { q: 'Gera vídeos?', type: 'bool' },
+      { q: 'Edita vídeos (corte, join, texto)?', type: 'bool' },
+      { q: 'Text-to-speech?', type: 'bool' },
+      { q: 'Clonagem de voz?', type: 'bool' },
+      { q: 'Geração de música?', type: 'bool' },
+    ]
+  },
+  {
+    id: 'memory', label: '05 · Memória & Contexto', color: '#10b981',
+    questions: [
+      { q: 'Memória persistente entre sessões?', type: 'bool' },
+      { q: 'Como funciona a memória', type: 'text' },
+      { q: 'Janela de contexto (aprox.)', type: 'text' },
+      { q: 'Referencia conversas anteriores?', type: 'bool' },
+      { q: 'Memória compartilhada entre dispositivos?', type: 'bool' },
+      { q: 'Salva/retoma estado de tarefa longa?', type: 'bool' },
+    ]
+  },
+  {
+    id: 'agents', label: '06 · Agentes & Automação', color: '#f43f5e',
+    questions: [
+      { q: 'Tarefas multi-etapas autônomas?', type: 'bool' },
+      { q: 'Ferramentas nativas disponíveis', type: 'list' },
+      { q: 'Suporte a MCP?', type: 'bool' },
+      { q: 'Delega para sub-agentes?', type: 'bool' },
+      { q: 'Planeja e executa planos complexos?', type: 'bool' },
+      { q: 'Busca na web nativa?', type: 'bool' },
+      { q: 'Opera SO / Computer Use?', type: 'bool' },
+      { q: 'Agenda tarefas futuras?', type: 'bool' },
+      { q: 'Autocorreção de erros?', type: 'bool' },
+      { q: 'Deep research autônomo (horas)?', type: 'bool' },
+    ]
+  },
+  {
+    id: 'multimodal', label: '07 · Multimodalidade', color: '#3b82f6',
+    questions: [
+      { q: 'Analisa imagens (vision)?', type: 'bool' },
+      { q: 'OCR em imagens?', type: 'bool' },
+      { q: 'Interpreta gráficos e diagramas?', type: 'bool' },
+      { q: 'Input/output de voz?', type: 'bool' },
+      { q: 'Processa vídeo (frames)?', type: 'bool' },
+      { q: 'PDFs com layout complexo?', type: 'bool' },
+    ]
+  },
+  {
+    id: 'integrations', label: '08 · Integrações & APIs', color: '#06b6d4',
+    questions: [
+      { q: 'Tipo de integração predominante', type: 'text' },
+      { q: 'Gmail / Outlook (conector nativo ou MCP)?', type: 'bool' },
+      { q: 'Google Calendar / Outlook Calendar?', type: 'bool' },
+      { q: 'Slack / Teams / WhatsApp?', type: 'bool' },
+      { q: 'Google Sheets / planilhas online?', type: 'bool' },
+      { q: 'Bancos de dados SQL/NoSQL?', type: 'bool' },
+      { q: 'CRMs (Salesforce, HubSpot)?', type: 'bool' },
+      { q: 'Notion / Trello / Jira?', type: 'bool' },
+      { q: 'Ligações telefônicas via API?', type: 'bool' },
+    ]
+  },
+  {
+    id: 'data', label: '09 · Análise de Dados', color: '#84cc16',
+    questions: [
+      { q: 'Analisa grandes datasets (CSV/Excel)?', type: 'bool' },
+      { q: 'Gera gráficos e visualizações?', type: 'bool' },
+      { q: 'Análise estatística (regressão, clustering)?', type: 'bool' },
+      { q: 'Dados geoespaciais e mapas?', type: 'bool' },
+      { q: 'Relatórios estruturados?', type: 'bool' },
+      { q: 'Infográficos?', type: 'bool' },
+    ]
+  },
+  {
+    id: 'customization', label: '10 · Customização', color: '#a78bfa',
+    questions: [
+      { q: 'Personas via system prompt?', type: 'bool' },
+      { q: 'Instruções persistentes globais?', type: 'bool' },
+      { q: 'Fine-tuning com dados próprios?', type: 'bool' },
+      { q: 'Operadores podem ajustar capacidades?', type: 'bool' },
+      { q: 'Idiomas fortes', type: 'list' },
+      { q: 'Deploy on-premise/privado?', type: 'bool' },
+    ]
+  },
+  {
+    id: 'infra', label: '11 · Infraestrutura & Limites', color: '#fb923c',
+    questions: [
+      { q: 'Limites de uso (planos)', type: 'text' },
+      { q: 'Streaming de tokens?', type: 'bool' },
+      { q: 'API pública disponível?', type: 'bool' },
+      { q: 'Modelo de precificação', type: 'text' },
+      { q: 'Function calling / tool use?', type: 'bool' },
+      { q: 'Voz ao vivo (baixa latência)?', type: 'bool' },
+      { q: 'Batch processing na API?', type: 'bool' },
+      { q: 'Conhecimento em tempo real / cutoff', type: 'text' },
+      { q: 'Citação de fontes?', type: 'bool' },
+      { q: 'Raciocínio estendido (CoT visível)?', type: 'bool' },
+    ]
+  },
+  {
+    id: 'output', label: '12 · Formatos de Saída', color: '#f97316',
+    questions: [
+      { q: 'JSON estruturado e validado?', type: 'bool' },
+      { q: 'Markdown / HTML / LaTeX?', type: 'bool' },
+      { q: 'Testa código antes de entregar?', type: 'bool' },
+      { q: 'Exporta PPTX completo?', type: 'bool' },
+      { q: 'Traduz documentos com formatação?', type: 'bool' },
+    ]
+  },
+  {
+    id: 'advanced', label: '13 · Capacidades Avançadas', color: '#e879f9',
+    questions: [
+      { q: 'Simula múltiplos agentes/debate interno?', type: 'bool' },
+      { q: 'Cria e configura novos agentes?', type: 'bool' },
+      { q: 'Opera GUI por visão (mouse/teclado)?', type: 'bool' },
+      { q: 'Buscas acadêmicas (Scholar, arXiv)?', type: 'bool' },
+      { q: 'Dados financeiros em tempo real?', type: 'bool' },
+      { q: 'Geolocalização e mapas?', type: 'bool' },
+    ]
+  },
+];
+
+// ── RICH AI DATA ──────────────────────────────────────────────────────────────
+// Values: 'yes' | 'no' | 'partial' | string | string[] | {val,unit,note}
+const DETAIL = {
+  'Claude': {
+    exec: ['yes', ['Python','JavaScript (artifacts)','Bash'], 'no', 'yes', 'Alguns minutos', 'yes', 'partial', 'yes', 'yes', 'yes'],
+    browser: ['no','no','no','yes','partial','no','yes','no','no','no'],
+    files: [['PDF','DOCX','XLSX','CSV','TXT','Imagens','JSON'], ['PDF','DOCX','XLSX','CSV','TXT','PPTX','HTML'], 'partial','no','yes','no','yes'],
+    media: ['no','—','no','no','no','no','no','no','no'],
+    memory: ['yes','Memories derivadas de conversas passadas, editáveis pelo usuário','128k tokens (Sonnet)','yes','yes','no'],
+    agents: ['yes',['Web search','Code execution','Computer Use','MCP connectors (50+ serviços: Gmail, Drive, GitHub, Notion, Slack, Figma, Asana, Canva...)','File analysis'],'yes','partial','yes','yes','yes','no','yes','partial'],
+    multimodal: ['yes','yes','yes','no','no','yes'],
+    integrations: ['MCP Directory (50+ conectores; Pro/Max/Team/Enterprise)','yes','yes','yes','yes','partial','partial','yes','no'],
+    data: ['yes','yes','yes','partial','yes','partial'],
+    customization: ['yes','yes','partial','yes',['Português','Inglês','Espanhol','Francês','Alemão'],'no'],
+    infra: ['Limites por plano (Free/Pro/Team/Enterprise)','yes','yes','Por token (input/output)','yes','no','yes','Cutoff ago/2025 + web search em tempo real','yes','yes'],
+    output: ['yes','yes','yes','yes','yes'],
+    advanced: ['partial','no','yes','yes','no','no'],
+  },
+  'ChatGPT': {
+    exec: ['yes', ['Python 3'], 'no', 'no', '~300 segundos', 'yes', 'partial', 'yes', 'partial', 'no'],
+    browser: ['no','no','no','partial','partial','no','partial','no','no','no'],
+    files: [['PDF','DOCX','TXT','CSV','XLSX','JSON','PNG','JPG','WEBP'], ['PDF','DOCX','XLSX','CSV','PPTX','TXT','RTF','ODS','ODT'], 'yes','no','yes','yes','yes'],
+    media: ['yes','DALL-E 3 / GPT-4o Image Gen','partial','no','partial','partial','no','no','no'],
+    memory: ['partial','Memória opcional + histórico de conversas recentes (Free+)','Grande (GPT-4o: 128k)','yes','yes','no'],
+    agents: ['partial',['Code execution','Web search','Connectors: Gmail, Drive, GitHub, HubSpot, Teams, SharePoint, Linear...'],'yes','no','yes','yes','no','no','no','no'],
+    multimodal: ['yes','yes','yes','partial','partial','yes'],
+    integrations: ['Connectors nativos (Plus+) + MCP Developer Mode (Business/Enterprise)','yes','yes','partial','yes','partial','yes','yes','no'],
+    data: ['yes','yes','yes','partial','yes','partial'],
+    customization: ['yes','yes','partial','yes',['Inglês','Português','Espanhol','Francês','Alemão','Italiano'],'no'],
+    infra: ['Free / Plus / Pro / Business / Enterprise — limites crescentes','yes','yes','Por token (input/output)','yes','yes','yes','Cutoff ago/2025 + web search em tempo real','yes','partial'],
+    output: ['yes','yes','yes','yes','yes'],
+    advanced: ['partial','no','no','yes','yes','no'],
+  },
+  'Gemini': {
+    exec: ['yes', ['Python 3'], 'no', 'no', 'Timeout padrão (segundos)', 'yes', 'yes', 'yes', 'partial', 'no'],
+    browser: ['no','no','no','partial','partial','no','partial','no','no','no'],
+    files: [['PDF','DOCX','XLSX','CSV','TXT','Imagens','Áudio','Vídeo'], ['CSV','Imagens','TXT'], 'yes','yes','partial','no','yes'],
+    media: ['yes','Imagen 4','partial','partial','yes','partial','yes','no','yes'],
+    memory: ['yes','Memória vinculada à conta Google, editável via "Saved Information"','1 milhão de tokens (Gemini 1.5 Pro)','yes','yes','no'],
+    agents: ['yes',['Google Search','Google Calendar','Gmail','Google Tasks','Google Drive','MCP via SDK/API (experimental)'],'partial','yes','yes','yes','no','no','no','partial'],
+    multimodal: ['yes','yes','yes','yes','yes','yes'],
+    integrations: ['Google Workspace nativo + MCP via SDK/API (experimental no chat)','yes','yes','partial','yes','no','partial','partial','no'],
+    data: ['yes','yes','yes','partial','yes','partial'],
+    customization: ['yes','yes','partial','yes',['Português','Inglês','Espanhol','Japonês','Chinês'],'partial'],
+    infra: ['Basic/AI Plus/Pro/Ultra — limites crescentes por plano','yes','yes','Por token via Google AI Studio / Vertex AI','yes','yes','yes','Cutoff variável + Google Search em tempo real','yes','yes'],
+    output: ['yes','yes','no','partial','yes'],
+    advanced: ['partial','no','no','yes','yes','yes'],
+  },
+  'Perplexity': {
+    exec: ['yes', ['Python 3'], 'no', 'no', '~30 segundos', 'yes', 'yes', 'yes', 'partial', 'no'],
+    browser: ['partial','no','partial','yes','yes','no','yes','partial','no','no'],
+    files: [['PDF','DOCX','CSV','Imagens','TXT'], ['PDF','DOCX','XLSX','CSV'], 'partial','no','yes','no','yes'],
+    media: ['yes','Modelos integrados (Pro/Max)','no','no','partial','no','partial','no','no'],
+    memory: ['yes','Memória persistente de preferências associada à conta','Grande (varia por modelo usado)','yes','yes','no'],
+    agents: ['partial',['Web search','Code interpreter','Leitura de arquivos'],'partial','yes','yes','yes','no','partial','no','yes'],
+    multimodal: ['yes','yes','yes','partial','partial','yes'],
+    integrations: ['Nenhuma integração nativa — foco em busca e pesquisa','no','no','no','no','no','no','no','no'],
+    data: ['yes','yes','yes','partial','yes','partial'],
+    customization: ['partial','yes','no','yes',['Inglês','Português'],'no'],
+    infra: ['Free / Pro / Max — Pro Search ilimitado no Max','yes','yes','Por volume/uso; planos enterprise','yes','yes','yes','Cutoff 2024 + web search em tempo real','yes','partial'],
+    output: ['yes','yes','yes','yes','yes'],
+    advanced: ['no','no','no','yes','yes','no'],
+  },
+  'Manus': {
+    exec: ['yes', ['Python 3','Bash','Node.js','+ qualquer via apt'], 'yes', 'yes', '2 min padrão / 10 min máx', 'yes', 'yes', 'yes', 'yes', 'yes'],
+    browser: ['yes','yes','yes','yes','yes','yes','yes','yes','yes','yes'],
+    files: [['PDF (OCR)','DOCX','XLSX','CSV','Imagens','Áudio','Vídeo','ZIP','Código'], ['PDF','DOCX','XLSX','CSV','ZIP','Imagens','Código'], 'yes','yes','yes','yes','yes'],
+    media: ['yes','Modelos integrados','yes','yes','yes','yes','yes','yes','yes'],
+    memory: ['no','Sem persistência entre sessões — cada tarefa começa do zero; estado pode ser salvo em arquivos','Grande (contexto longo dentro da tarefa)','no','no','yes'],
+    agents: ['yes',['Browser headless','Terminal/shell','pip/apt','Web search','APIs externas','Serviços de email/calendar'],'partial','yes','yes','yes','yes','yes','yes','yes'],
+    multimodal: ['yes','yes','yes','partial','yes','yes'],
+    integrations: ['Acesso via API durante a tarefa (não conectores persistentes)','yes','yes','yes','yes','yes','yes','yes','yes'],
+    data: ['yes','yes','yes','yes','yes','yes'],
+    customization: ['yes','partial','partial','yes',['Português','Inglês','+ dezenas de idiomas'],'yes'],
+    infra: ['Por créditos/plano (genspark.ai)','yes','yes','Por uso / assinatura','yes','partial','yes','Cutoff jan/2025 + web search em tempo real','partial','yes'],
+    output: ['yes','yes','yes','yes','yes'],
+    advanced: ['yes','yes','yes','yes','yes','yes'],
+  },
+  'Grok': {
+    exec: ['yes', ['Python 3.12'], 'partial', 'no', 'Alguns minutos (variável)', 'yes', 'yes', 'partial', 'partial', 'no'],
+    browser: ['partial','no','no','partial','yes','no','partial','no','no','no'],
+    files: [['Imagens','PDFs','CSV','Excel','TXT'], ['—'], 'partial','no','no','no','no'],
+    media: ['no','—','no','no','no','no','no','no','no'],
+    memory: ['partial','conversation_search recupera sessões passadas; não é memória ilimitada','Contexto longo (variável)','yes','yes','no'],
+    agents: ['yes',['Web search','Busca no X/Twitter','Code execution','Polygon (finanças)','CoinGecko (cripto)'],'no','no','yes','yes','no','no','no','no'],
+    multimodal: ['yes','yes','yes','no','partial','yes'],
+    integrations: ['X/Twitter nativo + dados financeiros (Polygon, CoinGecko) — sem outras integrações','no','no','no','no','no','no','no','no'],
+    data: ['yes','yes','yes','partial','yes','partial'],
+    customization: ['yes','yes','no','yes',['Inglês','Português','Espanhol','Francês'],'no'],
+    infra: ['Gratuito: ~100-200 msg/dia; pago: limites maiores','yes','yes','Por token (x.ai)','yes','no','yes','Sem cutoff estrito — conhecimento atualizado continuamente','yes','yes'],
+    output: ['yes','yes','yes','no','no'],
+    advanced: ['no','no','no','partial','yes','no'],
+  },
+  'Meta AI': {
+    exec: ['yes',['Python 3'],'no','no','Variável (rápido)','no','no','yes','no','no'],
+    browser: ['no','no','no','no','yes','no','no','no','no','no'],
+    files: [['Imagens','Texto (variável)'], ['—'], 'yes','no','no','no','no'],
+    media: ['yes','Imagine (Meta)','no','no','no','no','no','no','no'],
+    memory: ['no','Sem memória persistente entre sessões; contexto apenas dentro da conversa ativa','Conversas longas (variável)','yes','no','no'],
+    agents: ['yes',['web_search','meta_knowledge_search','meta_catalog_search','extract_webpage','imagine'],'partial','no','yes','yes','no','no','no','no'],
+    multimodal: ['yes','yes','yes','partial','no','partial'],
+    integrations: ['Integrado nas plataformas Meta (WhatsApp, Instagram) — sem conectores externos','no','no','no','no','no','no','no','no'],
+    data: ['no','yes','no','no','no','no'],
+    customization: ['yes','no','no','partial',['Português','Inglês','Espanhol','+ outros'],'no'],
+    infra: ['Depende da plataforma (WhatsApp, Instagram, Meta.ai)','yes','yes','Por token / assinatura (varia por provedor)','yes','partial','partial','Cutoff de treinamento + web_search em tempo real','yes','no'],
+    output: ['no','yes','no','no','no'],
+    advanced: ['no','no','no','yes','no','no'],
+  },
+  'Copilot': {
+    exec: ['no',['—'],'no','no','—','no','no','no','no','no'],
+    browser: ['no','no','no','yes','partial','no','partial','no','no','no'],
+    files: [['PDF','TXT','Imagens'], ['—'], 'yes','no','no','no','yes'],
+    media: ['yes','DALL-E 3','no','no','no','no','no','no','no'],
+    memory: ['yes','Memória persistente associada à conta Microsoft; editável pelo usuário','Grande (centenas de mensagens)','yes','yes','no'],
+    agents: ['no',['Busca web','Calendário','Email','Microsoft 365'],'no','no','yes','yes','no','no','no','no'],
+    multimodal: ['yes','yes','yes','no','no','yes'],
+    integrations: ['Microsoft 365 Graph API nativo (Outlook, Teams, OneDrive, SharePoint)','yes','yes','yes','yes','no','no','partial','no'],
+    data: ['no','no','no','no','yes','no'],
+    customization: ['yes','yes','no','yes',['Inglês','Português','Espanhol','Francês','Alemão'],'no'],
+    infra: ['Varia por plano (Free/Pro/Microsoft 365)','yes','yes','Por token / assinatura Microsoft','yes','yes','partial','Cutoff jun/2024 + busca web em tempo real','yes','no'],
+    output: ['yes','yes','no','no','yes'],
+    advanced: ['no','no','no','yes','no','no'],
+  },
+  'NotebookLM': {
+    exec: ['no',['—'],'no','no','—','no','no','no','no','no'],
+    browser: ['no','no','no','no','partial','no','no','no','no','no'],
+    files: [['PDF','TXT','Markdown','Google Docs','Google Slides','Audio','YouTube'], ['—'], 'no','yes','no','no','yes'],
+    media: ['no','—','no','no','no','no','yes','no','no'],
+    memory: ['partial','Memória restrita ao Notebook — até 50 fontes por caderno, cada fonte até 500k palavras','Até 50 fontes × 500k palavras cada','yes','yes','no'],
+    agents: ['no',['—'],'no','no','no','no','no','no','no','no'],
+    multimodal: ['yes','yes','yes','partial','no','yes'],
+    integrations: ['Google Docs/Slides como fonte (leitura) — sem conectores bidirecionais','no','no','no','no','no','no','no','no'],
+    data: ['no','no','no','no','no','no'],
+    customization: ['partial','partial','yes','no',['Inglês','Português'],'no'],
+    infra: ['Sem limite de mensagens; limite de 50 fontes por caderno','yes','no','—','no','no','no','Gemini 1.5 Pro base; foco nas fontes fornecidas pelo usuário','yes','no'],
+    output: ['no','yes','no','no','no'],
+    advanced: ['no','no','no','no','no','no'],
+  },
+  'Genspark': {
+    exec: ['yes', ['Python 3','Node.js','Bash','+ qualquer via apt/pip/npm'], 'partial', 'yes', '2 min padrão / 10 min máx', 'yes', 'yes', 'yes', 'yes', 'yes'],
+    browser: ['yes','yes','no','partial','yes','no','yes','no','no','no'],
+    files: [['PDF (OCR)','DOCX','PPTX','CSV','Imagens','Áudio (MP3/WAV/M4A)','Vídeo (MP4/YouTube)'], ['PDF','HTML/Word','XLSX','ZIP','PPTX','Código'], 'yes','yes','yes','yes','yes'],
+    media: ['yes','Flux, Imagen 4, Recraft, Ideogram','yes','yes','yes','yes','yes','yes','yes'],
+    memory: ['partial','Perfil do usuário persistente entre sessões (não memória de conversa completa)','Contexto longo','partial','yes','yes'],
+    agents: ['yes',['Web search paralela','Google Scholar','Busca de imagens/YouTube','Cotações de ações','Mapas/rotas','Ligações telefônicas via IA','Workflow Builder'],'no','yes','yes','yes','no','yes','yes','yes'],
+    multimodal: ['yes','yes','yes','partial','yes','yes'],
+    integrations: ['Sem conectores externos convencionais; ligações telefônicas via IA (diferencial)','no','no','no','no','no','no','no','partial'],
+    data: ['yes','yes','yes','yes','yes','yes'],
+    customization: ['yes','yes','no','yes',['Inglês','Português (pt-BR)','Espanhol','Chinês','Japonês'],'no'],
+    infra: ['Depende do plano Genspark (consultar genspark.ai)','yes','yes','Por uso / assinatura','yes','partial','partial','Cutoff jan/2025 + web search em tempo real','yes','yes'],
+    output: ['yes','yes','yes','yes','yes'],
+    advanced: ['yes','yes','no','yes','yes','yes'],
+  },
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TABLE RENDERER
+// ─────────────────────────────────────────────────────────────────────────────
+
+const CAT_ORDER = ['exec','browser','files','media','memory','agents','multimodal','integrations','data','customization','infra','output','advanced'];
+let activeCatFilter = 'all';
+
+function renderCell(val, type) {
+  if (type === 'bool') {
+    if (val === 'yes')     return '<span class="badge-yes">✓ sim</span>';
+    if (val === 'no')      return '<span class="badge-no">✗ não</span>';
+    if (val === 'partial') return '<span class="badge-partial">~ parcial</span>';
+    return '<span style="color:var(--muted)">—</span>';
+  }
+  if (type === 'list') {
+    if (!Array.isArray(val) || val.length === 0) return '<span style="color:var(--muted)">—</span>';
+    return '<div class="cell-list">' + val.map(v => `<span>${v}</span>`).join('') + '</div>';
+  }
+  if (type === 'text') {
+    if (!val || val === '—') return '<span style="color:var(--muted)">—</span>';
+    return `<span class="cell-data">${val}</span>`;
+  }
+  return `<span class="cell-data">${val}</span>`;
+}
+
+function buildDetailTable() {
+  const AI_NAMES_T = ['Claude','ChatGPT','Gemini','Perplexity','Manus','Grok','Genspark','Meta AI','Copilot','NotebookLM'];
+  const catColors = Object.fromEntries(DETAIL_CATS.map(c => [c.id, c.color]));
+
+  let html = `
+  <div class="detail-table-wrap">
+  <table class="detail-table">
+  <thead><tr>
+    <th style="width:32px">#</th>
+    <th class="q-col">Pergunta / Dimensão</th>
+    ${AI_NAMES_T.map(ai => `<th class="ai-header" style="--ai-col-color:${AI_META[ai].color}">${ai}</th>`).join('')}
+  </tr></thead>
+  <tbody>`;
+
+  DETAIL_CATS.forEach(cat => {
+    const hidden = activeCatFilter !== 'all' && activeCatFilter !== cat.id ? 'hidden-cat' : '';
+    html += `<tr class="cat-row ${hidden}" data-cat="${cat.id}">
+      <td colspan="${AI_NAMES_T.length + 2}">
+        <div class="cat-label">
+          <div class="cat-color-bar" style="background:${cat.color}"></div>
+          ${cat.label}
+        </div>
+      </td>
+    </tr>`;
+
+    cat.questions.forEach((qObj, qi) => {
+      html += `<tr class="data-row ${hidden}" data-cat="${cat.id}">
+        <td class="q-num">${qi + 1}</td>
+        <td class="q-cell">${qObj.q}</td>
+        ${AI_NAMES_T.map(ai => {
+          const catData = DETAIL[ai][cat.id];
+          const val = catData ? catData[qi] : null;
+          return `<td>${val != null ? renderCell(val, qObj.type) : '<span style="color:var(--muted)">—</span>'}</td>`;
+        }).join('')}
+      </tr>`;
+    });
+  });
+
+  html += '</tbody></table></div>';
+  document.getElementById('detailTableContainer').innerHTML = html;
+}
+
+function filterCat(id, btn) {
+  activeCatFilter = id;
+  document.querySelectorAll('.cat-nav-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  buildDetailTable();
+}
+
+function initTable() {
+  buildDetailTable();
+}
+
+
+function buildCatNav() {
+  const nav = document.getElementById('catNav');
+  nav.innerHTML = '<button class="cat-nav-btn active" onclick="filterCat(\'all\', this)">todas</button>' +
+    DETAIL_CATS.map(cat =>
+      `<button class="cat-nav-btn" style="border-color:${cat.color}20" onclick="filterCat('${cat.id}', this)">${cat.label.split('·')[1].trim()}</button>`
+    ).join('');
+}
+
+function init() {
+  buildSelector();
+  buildCards();
+  buildLegend();
+  drawRadar();
+  buildCatNav();
+  initTable();
+}
+
+window.addEventListener('resize', () => drawRadar());
+document.addEventListener('DOMContentLoaded', init);
+</script>
+
+<!-- ── DETAIL TABLE SECTION ─────────────────────────────────────────── -->
+<section class="table-section">
+  <div class="table-section-header">
+    <div>
+      <div class="table-section-title">Tabela Detalhada de Capacidades</div>
+      <div class="table-section-sub">Dados reais · 7 IAs · 13 categorias · 90+ perguntas</div>
+    </div>
+    <div class="cat-nav" id="catNav"></div>
+  </div>
+  <div id="detailTableContainer"></div>
+</section>
+
+</body>
+</html>
